@@ -1,0 +1,300 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arruma a planilha Filho</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 650px;
+            margin: 40px auto;
+            padding: 20px;
+            background-color: #f0f2f5;
+            color: #333;
+        }
+        .container {
+            background: white;
+            padding: 35px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-top: 5px solid #28a745;
+        }
+        h2 {
+            color: #28a745;
+            text-align: center;
+            margin-bottom: 25px;
+            font-size: 24px;
+        }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: bold; color: #555; }
+        input[type="file"] { width: 100%; padding: 10px; border: 2px dashed #ccc; background: #fafafa; border-radius: 5px; cursor: pointer; }
+        input[type="text"] { width: 100%; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
+        
+        /* Estilo padrÃ£o para botÃµes e links que parecem botÃµes */
+        .btn-estilo {
+            width: 100%; padding: 12px; background-color: #28a745; color: white;
+            border: none; border-radius: 5px; cursor: pointer; font-size: 18px; font-weight: bold;
+            transition: background 0.3s;
+            display: block;
+            text-align: center;
+            text-decoration: none;
+            box-sizing: border-box;
+        }
+        .btn-estilo:hover { background-color: #218838; }
+
+        /* Estilo especÃ­fico para o botÃ£o de download (azul) */
+        #btnDownload {
+            background-color: #007bff;
+            margin-top: 15px;
+            display: none; /* Escondido atÃ© o processamento */
+        }
+        #btnDownload:hover { background-color: #0056b3; }
+
+        #status {
+            margin-top: 25px; padding: 15px; background: #e9ecef; border-radius: 5px;
+            text-align: center; font-weight: bold; display: none;
+        }
+        .footer {
+            text-align: center; margin-top: 30px; font-size: 16px; color: #d63384;
+            font-weight: bold; font-style: italic; letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Arruma a planilha Filho</h2>
+    
+    <div class="form-group">
+        <label for="fileInput">1. Selecione o arquivo (CSV, XLSX, ODS):</label>
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.ods">
+    </div>
+
+    <div class="form-group">
+        <label for="coluna">2. Qual coluna arrumar? (Ex: A, B, K...):</label>
+        <input type="text" id="coluna" placeholder="Digite a letra da coluna" value="K">
+    </div>
+
+    <button class="btn-estilo" onclick="processarArquivo()">Arrumar e Calcular</button>
+
+    <div id="status"></div>
+    
+    <!-- 
+        MUDANÃ‡A IMPORTANTE: 
+        Agora Ã© um link <a> em vez de um <button>. 
+        Assim que o arquivo processa, eu coloco o link de download aqui.
+        O navegador entende isso como um download legÃ­timo ao clicar.
+    -->
+    <a id="btnDownload" class="btn-estilo" href="#" download="">&#128229; Baixar Planilha Editada</a>
+
+    <div class="footer">
+        Te amo MÃ£e, use com sabedoria.
+    </div>
+</div>
+
+<script>
+    function converterParaNumero(valor) {
+        if (typeof valor === "number") {
+            return Number.isFinite(valor) ? valor : null;
+        }
+
+        if (valor === undefined || valor === null) {
+            return null;
+        }
+
+        let texto = String(valor).trim();
+        if (!texto) {
+            return null;
+        }
+
+        const negativo = texto.includes("-") || /^\(.*\)$/.test(texto);
+        texto = texto.replace(/[()]/g, "");
+        texto = texto.replace(/[^\d,.-]/g, "");
+        texto = texto.replace(/-/g, "");
+
+        if (!texto || texto === "-" || texto === "." || texto === ",") {
+            return null;
+        }
+
+        const qtdVirgulas = (texto.match(/,/g) || []).length;
+        const qtdPontos = (texto.match(/\./g) || []).length;
+
+        let separadorDecimal = "";
+
+        if (qtdVirgulas > 0 && qtdPontos > 0) {
+            separadorDecimal = texto.lastIndexOf(",") > texto.lastIndexOf(".") ? "," : ".";
+        } else if (qtdVirgulas === 1 && qtdPontos === 0) {
+            const pos = texto.lastIndexOf(",");
+            const casas = texto.length - pos - 1;
+            separadorDecimal = casas === 3 ? "" : ",";
+        } else if (qtdPontos === 1 && qtdVirgulas === 0) {
+            const pos = texto.lastIndexOf(".");
+            const casas = texto.length - pos - 1;
+            separadorDecimal = casas === 3 ? "" : ".";
+        }
+
+        if (separadorDecimal) {
+            const pos = texto.lastIndexOf(separadorDecimal);
+            const parteInteira = texto.slice(0, pos).replace(/[.,]/g, "");
+            const parteDecimal = texto.slice(pos + 1).replace(/[.,]/g, "");
+            texto = `${parteInteira}.${parteDecimal}`;
+        } else {
+            texto = texto.replace(/[.,]/g, "");
+        }
+
+        if (!texto) {
+            return null;
+        }
+
+        let numero = Number(texto);
+        if (negativo && Number.isFinite(numero)) {
+            numero = -Math.abs(numero);
+        }
+
+        return Number.isFinite(numero) ? numero : null;
+    }
+
+    function processarArquivo() {
+        const fileInput = document.getElementById("fileInput");
+        const colunaInput = document.getElementById("coluna");
+        const statusDiv = document.getElementById("status");
+        const btnDownload = document.getElementById("btnDownload");
+
+        btnDownload.style.display = "none";
+        btnDownload.href = "#";
+
+        if (btnDownload.dataset.url) {
+            window.URL.revokeObjectURL(btnDownload.dataset.url);
+            delete btnDownload.dataset.url;
+        }
+
+        if (!fileInput.files.length) {
+            alert("Selecione um arquivo antes de continuar.");
+            return;
+        }
+
+        const arquivo = fileInput.files[0];
+        const colunaAlvo = colunaInput.value.toUpperCase().trim();
+
+        if (!colunaAlvo.match(/^[A-Z]+$/)) {
+            alert("Por favor, insira uma letra de coluna valida.");
+            return;
+        }
+
+        statusDiv.style.display = "block";
+        statusDiv.style.color = "#333";
+        statusDiv.style.background = "#e9ecef";
+        statusDiv.innerHTML = "Processando...";
+
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: "array" });
+                const indiceColuna = XLSX.utils.decode_col(colunaAlvo);
+
+                let worksheet = null;
+                let jsonData = [];
+                let nomeAbaUsada = "";
+
+                for (const sheetName of workbook.SheetNames) {
+                    const tempSheet = workbook.Sheets[sheetName];
+                    const tempData = XLSX.utils.sheet_to_json(tempSheet, { header: 1 });
+
+                    let dadosNestaColuna = 0;
+                    for (let i = 0; i < tempData.length; i++) {
+                        if (tempData[i] && tempData[i].length > indiceColuna && tempData[i][indiceColuna]) {
+                            dadosNestaColuna++;
+                        }
+                    }
+
+                    if (dadosNestaColuna > 0) {
+                        worksheet = tempSheet;
+                        jsonData = tempData;
+                        nomeAbaUsada = sheetName;
+                        break;
+                    }
+                }
+
+                if (!worksheet || jsonData.length === 0) {
+                    throw new Error("Nao encontrei dados na coluna " + colunaAlvo + ".");
+                }
+
+                let totalSoma = 0;
+                let numerosProcessados = 0;
+
+                for (let i = 0; i < jsonData.length; i++) {
+                    const linha = jsonData[i];
+
+                    if (linha && linha.length > indiceColuna) {
+                        const valorOriginal = linha[indiceColuna];
+
+                        if (valorOriginal !== undefined && valorOriginal !== null && valorOriginal !== "") {
+                            const numeroFinal = converterParaNumero(valorOriginal);
+
+                            if (numeroFinal !== null) {
+                                linha[indiceColuna] = numeroFinal;
+                                totalSoma += numeroFinal;
+                                numerosProcessados++;
+                            }
+                        }
+                    }
+                }
+
+                if (numerosProcessados === 0) {
+                    throw new Error(`A coluna ${colunaAlvo} nao continha numeros para somar.`);
+                }
+
+                const novaLinha = new Array(Math.max(indiceColuna + 1, 1)).fill("");
+                if (indiceColuna > 0) {
+                    novaLinha[indiceColuna - 1] = "TOTAL";
+                }
+                jsonData.push(novaLinha);
+
+                const totalLinhaExcel = jsonData.length;
+                const ultimaLinhaDadosExcel = totalLinhaExcel - 1;
+                const formulaTotal = `SUM(${colunaAlvo}1:${colunaAlvo}${ultimaLinhaDadosExcel})`;
+                const enderecoTotal = `${colunaAlvo}${totalLinhaExcel}`;
+
+                const newWorksheet = XLSX.utils.aoa_to_sheet(jsonData);
+                newWorksheet[enderecoTotal] = {
+                    t: "n",
+                    f: formulaTotal,
+                    v: totalSoma,
+                    z: "#,##0.00"
+                };
+
+                const newWorkbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(newWorkbook, newWorksheet, nomeAbaUsada);
+
+                const wbout = XLSX.write(newWorkbook, { bookType: "xlsx", type: "array" });
+                const blob = new Blob([wbout], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+                const url = window.URL.createObjectURL(blob);
+
+                const nomeSaida = "Arrumado_" + arquivo.name.replace(/\.[^/.]+$/, "") + ".xlsx";
+                btnDownload.href = url;
+                btnDownload.download = nomeSaida;
+                btnDownload.dataset.url = url;
+
+                statusDiv.innerHTML = `Pronto!<br>Aba: ${nomeAbaUsada} | Itens: ${numerosProcessados}<br><strong>Soma total (formula): ${totalSoma.toLocaleString("pt-BR")}</strong>`;
+                statusDiv.style.background = "#e8f5e9";
+                btnDownload.style.display = "block";
+            } catch (error) {
+                console.error(error);
+                statusDiv.innerHTML = "Erro: " + error.message;
+                statusDiv.style.color = "red";
+                statusDiv.style.background = "#ffebee";
+                statusDiv.style.display = "block";
+            }
+        };
+
+        reader.readAsArrayBuffer(arquivo);
+    }
+</script>
+
+</body>
+</html>
+
